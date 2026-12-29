@@ -123,6 +123,7 @@ async function play() {
     await api('/me/player/play?' + q, 'PUT', body);
     await wait(500);
     await api('/me/player/shuffle?state=true&' + q, 'PUT');
+    await api('/me/player/repeat?state=context&' + q, 'PUT');
     if (!total) { await wait(500); await api('/me/player/next?' + q, 'POST'); }
     lastPlay = Date.now();
     say('Playing on ' + dev.name);
