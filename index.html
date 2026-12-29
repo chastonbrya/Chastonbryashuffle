@@ -116,15 +116,37 @@ async function play() {
       return;
     }
     const q = 'device_id=' + encodeURIComponent(dev.id);
-    let total = 0;
-    try { const p = await api('/playlists/' + id); total = p.items?.total ?? p.tracks?.total ?? 0; } catch {}
-    const body = { context_uri: 'spotify:playlist:' + id };
-    if (total) body.offset = { position: Math.floor(Math.random() * total) };
-    await api('/me/player/play?' + q, 'PUT', body);
-    await wait(500);
-    await api('/me/player/shuffle?state=true&' + q, 'PUT');
+    let uris = [];
+    try {
+      for (let offset = 0, more = true; more; offset += 50) {
+        const page = await api('/playlists/' + id + '/items?limit=50&offset=' + offset);
+        for (const row of page.items) {
+          const t = row.item || row.track;
+          if (t && t.uri && !row.is_local) uris.push(t.uri);
+        }
+        more = Boolean(page.next);
+      }
+    } catch { uris = []; }
+
+    if (uris.length) {
+      // Our own random order, new on every tap
+      for (let i = uris.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [uris[i], uris[j]] = [uris[j], uris[i]];
+      }
+      await api('/me/player/play?' + q, 'PUT', { uris: uris.slice(0, 500), position_ms: 0 });
+      await wait(500);
+      // Off, so Spotify does not reorder our list
+      await api('/me/player/shuffle?state=false&' + q, 'PUT');
+    } else {
+      // Playlist contents not readable: use Spotify's shuffle
+      await api('/me/player/play?' + q, 'PUT', { context_uri: 'spotify:playlist:' + id });
+      await wait(500);
+      await api('/me/player/shuffle?state=true&' + q, 'PUT');
+      await wait(500);
+      await api('/me/player/next?' + q, 'POST');
+    }
     await api('/me/player/repeat?state=context&' + q, 'PUT');
-    if (!total) { await wait(500); await api('/me/player/next?' + q, 'POST'); }
     lastPlay = Date.now();
     say('Playing on ' + dev.name);
   } catch (e) {
