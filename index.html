@@ -33,13 +33,14 @@ code{word-break:break-all;color:#8f8}
 </section>
 
 <script>
+if (location.protocol === 'http:') location.replace(location.href.replace('http:', 'https:'));
 const $ = id => document.getElementById(id);
 const REDIRECT = location.origin + location.pathname;
 const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
 const get = k => localStorage.getItem(k);
 const set = (k, v) => localStorage.setItem(k, v);
 const say = t => $('msg').textContent = t;
-let busy = false, lastPlay = 0;
+let busy = false, lastPlay = 0, openedAt = Number(get('opened'));
 
 // Home screen icon
 const c = document.createElement('canvas'); c.width = c.height = 180;
@@ -98,11 +99,21 @@ async function play() {
   if (busy) return;
   busy = true; say('Starting...'); $('open').hidden = true;
   try {
-    const devices = (await api('/me/player/devices')).devices.filter(d => !d.is_restricted);
-    const dev = devices.find(d => d.is_active) || devices.find(d => d.type === 'Smartphone') || devices[0];
+    let dev;
+    for (let i = 0; i < 4 && !dev; i++) {
+      if (i) await wait(1000);
+      dev = (await api('/me/player/devices')).devices.find(d => d.type === 'Smartphone' && !d.is_restricted);
+    }
     if (!dev) {
+      $('open').href = 'spotify:playlist:' + id;
       $('open').hidden = false;
-      return say('Spotify is asleep. Tap Open Spotify, then come back here.');
+      say('Open Spotify, then come back to Safari.');
+      if (Date.now() - openedAt > 60000) {
+        openedAt = Date.now();
+        set('opened', openedAt);
+        location.href = 'spotify:playlist:' + id;
+      }
+      return;
     }
     const q = 'device_id=' + encodeURIComponent(dev.id);
     let total = 0;
